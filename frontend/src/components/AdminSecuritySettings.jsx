@@ -203,7 +203,7 @@ export default function AdminSecuritySettings() {
   }
 
   return (
-    <Box sx={{ height: "calc(100vh - 150px)", overflowY: "auto" }}>
+      <Box sx={{ p: 1, pr: 4, height: "calc(100vh - 150px)", overflowY: "auto" }}>
       {/* PAGE TITLE */}
       <Box sx={{ mb: 2 }}>
         <Typography variant="h4" sx={{ fontWeight: "bold", fontFamily: "times new roman", fontSize: "36px" }}>

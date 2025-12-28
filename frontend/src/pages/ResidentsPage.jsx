@@ -89,13 +89,7 @@ const ResidentsPage = () => {
   const rowsPerPage = 100; // change if you want
   const [printStatus, setPrintStatus] = useState({});
 
-
   const [checking, setChecking] = useState({});
-
-
-
-
-
   const sendPrintRequest = async (residentId) => {
     try {
       await api.post("/print-requests", {
@@ -145,7 +139,8 @@ const ResidentsPage = () => {
   }, []);
 
 
-  const handlePrintID = () => {
+  const handlePrintID = async () => {
+    await AuditMyAction("Print the barangay id of a resident in Residents Page");
     window.print();
   };
 
@@ -187,6 +182,7 @@ const ResidentsPage = () => {
         headers: { "Content-Type": "multipart/form-data" },
       });
       setForm(initialForm);
+      await AuditMyAction("Added a new resident record in Resident Page");
       fetchResidents();
     } catch (err) {
       console.error(err);
@@ -234,7 +230,7 @@ const ResidentsPage = () => {
       await api.put(`/residents/${editData.id}`, data, {
         headers: { "Content-Type": "multipart/form-data" },
       });
-
+      await AuditMyAction("Updated resident record in Residents Page");
       setEditOpen(false);
       setEditData(null);
       fetchResidents();
@@ -388,6 +384,7 @@ const ResidentsPage = () => {
 
   const [myRole, setMyRole] = useState("");
   const [myData, setMyData] = useState(null);
+  const [myAction, setMyAction] = useState("");
 
   useEffect(() => {
     const fetchMyRole = async () => {
@@ -404,6 +401,26 @@ const ResidentsPage = () => {
 
     fetchMyRole();
   }, []);
+
+  const AuditMyAction = async (actionMessage) => {
+    if (!myData) return;
+
+    try {
+      const actor_name = `${myData.full_name} (${myData.username})`;
+      const actor_message = `User ${actor_name} ${actionMessage}`;
+
+      await api.post("/audit_my_action", {
+        official_id: myData.official_id,
+        username: actor_name,
+        message: actor_message,
+        role: myRole,
+      });
+
+    } catch (err) {
+      console.error(err);
+      showSnackbar("Failed to audit this action", "error");
+    }
+  };
 
   const [approvedRequests, setApprovedRequests] = useState({});
 
@@ -468,7 +485,7 @@ const ResidentsPage = () => {
 
 
   return (
-    <Box sx={{ height: "calc(100vh - 150px)", overflowY: "auto" }}>
+      <Box sx={{ p: 1, pr: 4, height: "calc(100vh - 150px)", overflowY: "auto" }}>
       {/* PAGE TITLE */}
       <Box sx={{ mb: 2 }}>
         <Typography variant="h4" sx={{ fontWeight: "bold", fontFamily: "times new roman", fontSize: "36px" }}>
@@ -718,15 +735,15 @@ const ResidentsPage = () => {
                     gap: 2,
                   }}
                 >
-                  <Button
-                    sx={{ height: "55px", width: "223px" }}
-                    type="submit"
-                    variant="contained"
-                    size="large"
-                    disabled={saving || myRole === "User"}
-                  >
-                    {saving ? "Saving..." : "Add Resident"}
-                  </Button>
+                    <Button
+                      sx={{ height: "55px", width: "223px" }}
+                      type="submit"
+                      variant="contained"
+                      size="large"
+                      disabled={saving || myRole === "User"}
+                    >
+                      {saving ? "Saving..." : "Add Resident"}
+                    </Button>
 
                   <Button
                     sx={{ height: "55px", width: "223px", ml: 57 }}

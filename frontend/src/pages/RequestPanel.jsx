@@ -64,31 +64,31 @@ export default function RequestPanel() {
   }, []);
 
   const updateStatus = async (id, status) => {
-  // find item in pending
-  const request = pending.find((r) => r.id === id);
-  if (!request) return;
+    // find item in pending
+    const request = pending.find((r) => r.id === id);
+    if (!request) return;
 
-  // 1️⃣ INSTANT UI UPDATE (no delay)
-  setPending((prev) => prev.filter((r) => r.id !== id));
+    // 1️⃣ INSTANT UI UPDATE (no delay)
+    setPending((prev) => prev.filter((r) => r.id !== id));
 
-  if (status === "approved") {
-    setApproved((prev) => [
-      { ...request, days_left: request.days_left ?? 7 },
-      ...prev,
-    ]);
-  } else {
-    setRejected((prev) => [...prev, request]);
-  }
+    if (status === "approved") {
+      setApproved((prev) => [
+        { ...request, days_left: request.days_left ?? 7 },
+        ...prev,
+      ]);
+    } else {
+      setRejected((prev) => [...prev, request]);
+    }
 
-  // 2️⃣ BACKEND UPDATE (async, user doesn’t feel it)
-  try {
-    await api.put(`/admin/print-requests/${id}`, { status });
-  } catch (err) {
-    console.error(err);
-    // rollback if backend fails
-    fetchData();
-  }
-};
+    // 2️⃣ BACKEND UPDATE (async, user doesn’t feel it)
+    try {
+      await api.put(`/admin/print-requests/${id}`, { status });
+    } catch (err) {
+      console.error(err);
+      // rollback if backend fails
+      fetchData();
+    }
+  };
 
   const deleteHistory = async (type) => {
     if (!window.confirm(`Delete all ${type} history?`)) return;
@@ -241,10 +241,16 @@ export default function RequestPanel() {
     paginate(rejected, rejectedPage);
 
   return (
-    <Box sx={{ p: 3 }}>
-      <Typography variant="h4" gutterBottom align="center">
-        Print Requests Dashboard
-      </Typography>
+     <Box sx={{ p: 1, pr: 4, height: "calc(100vh - 150px)", overflowY: "auto" }}>
+      {/* PAGE TITLE */}
+      <Box sx={{ mb: 2 }}>
+        <Typography variant="h4" sx={{ fontWeight: "bold", fontFamily: "times new roman", fontSize: "36px" }}>
+        REQUEST PANEL
+        </Typography>
+      </Box>
+
+      <hr style={{ border: "1px solid #ccc", width: "100%" }} />
+      <br />
 
       {/* Pending */}
       <Paper sx={{ p: 2, mb: 3, border: "2px solid black" }}>

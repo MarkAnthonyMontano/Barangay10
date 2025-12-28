@@ -53,6 +53,10 @@ const HouseholdsPage = () => {
   const [editData, setEditData] = useState(null);
   const [savingEdit, setSavingEdit] = useState(false);
 
+  const [dropConfirmOpen, setDropConfirmOpen] = useState(false);
+  const [memberToDrop, setMemberToDrop] = useState(null);
+
+
   const fetchHouseholds = async () => {
     try {
       const res = await api.get('/households');
@@ -102,6 +106,7 @@ const HouseholdsPage = () => {
     e.preventDefault();
     try {
       const res = await api.post('/households', householdForm);
+      await AuditMyAction("Added new household record in Household Page");
       setHouseholdForm(initialHouseholdForm);
       fetchHouseholds();
       setSelectedHousehold(res.data);
@@ -130,6 +135,7 @@ const HouseholdsPage = () => {
 
     try {
       await api.post(`/households/${selectedHousehold.id}/members`, memberForm);
+      await AuditMyAction(`Added a new member in the household ${selectedHousehold.household_name} in Household Pages`);
       setMemberForm({ resident_id: '', relation_to_head: '' });
       fetchMembers(selectedHousehold.id);
       fetchHouseholds();
@@ -189,10 +195,39 @@ const HouseholdsPage = () => {
     setEditData(null);
   };
 
-const [myRole, setMyRole] = useState("");
-const [myData, setMyData] = useState(null);
+  const handleDropClick = (member) => {
+    setMemberToDrop(member);
+    setDropConfirmOpen(true);
+  };
 
-useEffect(() => {
+  const confirmDropMember = async () => {
+    if (!selectedHousehold || !memberToDrop) return;
+
+    try {
+      await api.delete(
+        `/households/${selectedHousehold.id}/members/${memberToDrop.resident_id}`
+      );
+
+      await AuditMyAction(
+        `removed ${memberToDrop.first_name} ${memberToDrop.last_name} from household ${selectedHousehold.household_name}`
+      );
+
+      fetchMembers(selectedHousehold.id);
+      fetchHouseholds();
+
+      setDropConfirmOpen(false);
+      setMemberToDrop(null);
+    } catch (err) {
+      console.error(err);
+      alert("Failed to drop member");
+    }
+  };
+
+  const [myRole, setMyRole] = useState("");
+  const [myData, setMyData] = useState(null);
+  const [myAction, setMyAction] = useState("");
+
+  useEffect(() => {
     const fetchMyRole = async () => {
       try {
         const res = await api.get("/auth/me");
@@ -207,8 +242,29 @@ useEffect(() => {
 
     fetchMyRole();
   }, []);
+
+  const AuditMyAction = async (actionMessage) => {
+    if (!myData) return;
+
+    try {
+      const actor_name = `${myData.full_name} (${myData.username})`;
+      const actor_message = `User ${actor_name} ${actionMessage}`;
+
+      await api.post("/audit_my_action", {
+        official_id: myData.official_id,
+        username: actor_name,
+        message: actor_message,
+        role: myRole,
+      });
+
+    } catch (err) {
+      console.error(err);
+      showSnackbar("Failed to audit this action", "error");
+    }
+  };
+
   return (
-    <Box sx={{ height: "calc(100vh - 150px)", overflowY: "auto" }}>
+     <Box sx={{ p: 1, pr: 4, height: "calc(100vh - 150px)", overflowY: "auto" }}>
       {/* PAGE TITLE */}
       <Box sx={{ mb: 2 }}>
         <Typography variant="h4" sx={{ fontWeight: "bold", fontFamily: "times new roman", fontSize: "36px" }}>
@@ -241,7 +297,7 @@ useEffect(() => {
                   textAlign: "center",
                   fontWeight: "bold",
                   fontSize: "18px",
-border: "3px solid black"
+                  border: "3px solid black"
 
 
                 }}
@@ -439,14 +495,14 @@ border: "3px solid black"
                     <TextField
                       label="Relation to Head"
                       name="relation_to_head"
-                       sx={{ width: "200px" }}
+                      sx={{ width: "200px" }}
                       value={memberForm.relation_to_head}
                       onChange={onMemberFormChange}
                       fullWidth
                     />
                   </Grid>
                   <Grid item xs={12}>
-                    <Button sx={{height: "55px", width: "200px"}} disabled={myRole === "User"} type="submit" variant="contained">
+                    <Button sx={{ height: "55px", width: "200px" }} disabled={myRole === "User"} type="submit" variant="contained">
                       Add Member
                     </Button>
                   </Grid>
@@ -459,19 +515,29 @@ border: "3px solid black"
                 <Table size="small">
                   <TableHead sx={{ backgroundColor: "gray" }}>
                     <TableRow>
-                      <TableCell  sx={{ border: "2px solid black", textAlign: "center", color: "white", }}>ID</TableCell>
-                      <TableCell  sx={{ border: "2px solid black", textAlign: "center", color: "white", }}>Resident</TableCell>
-                      <TableCell  sx={{ border: "2px solid black", textAlign: "center", color: "white", }}>Relation</TableCell>
+                      <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "white", }}>ID</TableCell>
+                      <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "white", }}>Resident</TableCell>
+                      <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "white", }}>Relation</TableCell>
+                      <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "white", }}>Actions</TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
                     {members.map((m) => (
                       <TableRow key={m.id}>
-                        <TableCell  sx={{ border: "2px solid black", textAlign: "center", color: "black" }}>{m.id}</TableCell>
-                        <TableCell  sx={{ border: "2px solid black", textAlign: "center", color: "black" }}> 
+                        <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "black" }}>{m.id}</TableCell>
+                        <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "black" }}>
                           {m.last_name}, {m.first_name} {m.middle_name}
                         </TableCell>
-                        <TableCell  sx={{ border: "2px solid black", textAlign: "center", color: "black" }}>{m.relation_to_head || ''}</TableCell>
+                        <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "black" }}>{m.relation_to_head || ''}</TableCell>
+                        <TableCell sx={{ border: "2px solid black", textAlign: "center", color: "black" }}>
+                          <Button
+                            variant="contained"
+                            disabled={myRole === "User"}
+                            onClick={() => handleDropClick(m)}
+                          >
+                            Drop Member
+                          </Button>
+                        </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -529,6 +595,38 @@ border: "3px solid black"
           </Button>
         </DialogActions>
       </Dialog>
+
+      <Dialog
+        open={dropConfirmOpen}
+        onClose={() => setDropConfirmOpen(false)}
+      >
+        <DialogTitle>Confirm Remove Member</DialogTitle>
+
+        <DialogContent>
+          <Typography>
+            Are you sure you want to remove{" "}
+            <b>
+              {memberToDrop?.first_name} {memberToDrop?.last_name}
+            </b>{" "}
+            from household{" "}
+            <b>{selectedHousehold?.household_name}</b>?
+          </Typography>
+        </DialogContent>
+
+        <DialogActions>
+          <Button onClick={() => setDropConfirmOpen(false)}>
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            onClick={confirmDropMember}
+          >
+            Yes, Remove
+          </Button>
+        </DialogActions>
+      </Dialog>
+
     </Box>
 
   );

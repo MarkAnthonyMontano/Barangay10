@@ -35,6 +35,7 @@ function Settings({ settings, onUpdate }) {
   const [previewLogo, setPreviewLogo] = useState(null);
   const [bgImage, setBgImage] = useState(null);
   const [previewBg, setPreviewBg] = useState(null);
+  const [ipAddress, setIpAddress] = useState("");
 
   // Right side (colors)
   const [headerColor, setHeaderColor] = useState("#ffffff");
@@ -62,6 +63,7 @@ function Settings({ settings, onUpdate }) {
 
     setPreviewLogo(settings.logo_url ? `${API_ROOT}${settings.logo_url}` : null);
     setPreviewBg(settings.bg_image ? `${API_ROOT}${settings.bg_image}` : null);
+    setIpAddress(settings.ip_address ?? "");
   }, [settings]);
 
   // Save
@@ -76,9 +78,11 @@ function Settings({ settings, onUpdate }) {
     formData.append("footer_color", footerColor);
     formData.append("main_button_color", mainButtonColor);
     formData.append("sidebar_button_color", sidebarButtonColor);
+    formData.append("ip_address", ipAddress);
 
     if (logo) formData.append("logo", logo);
     if (bgImage) formData.append("bg_image", bgImage);
+    
 
     try {
       await api.put("/settings", formData, {
@@ -93,7 +97,7 @@ function Settings({ settings, onUpdate }) {
   };
 
   return (
-    <Box sx={{ height: "calc(100vh - 150px)", overflowY: "auto" }}>
+  <Box sx={{ p: 1, pr: 4, height: "calc(100vh - 150px)", overflowY: "auto" }}>
       {/* PAGE TITLE */}
       <Box sx={{ mb: 2 }}>
         <Typography variant="h4" sx={{ fontWeight: "bold", fontFamily: "times new roman", fontSize: "36px" }}>
@@ -221,7 +225,7 @@ function Settings({ settings, onUpdate }) {
               <Box
                 component="img"
                 src={previewBg}
-                sx={{ mt: 2, width: "100%", height: 300, borderRadius: 2, border: "2px solid #ccc", objectFit: "cover" }}
+                sx={{ mt: 2, width: "100%", height: 400, borderRadius: 2, border: "2px solid #ccc", objectFit: "cover" }}
               />
             )}
           </Box>
@@ -266,6 +270,19 @@ function Settings({ settings, onUpdate }) {
               <hr style={{ border: "1px solid #ccc", width: "100%", marginTop: 10 }} />
             </Box>
           ))}
+
+          <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
+            <Typography sx={{ width: 150, fontWeight: 500 }}>
+              Network IP:
+            </Typography>
+            <TextField
+              size="small"
+              fullWidth
+              placeholder="e.g. 192.168.1.5"
+              value={ipAddress}
+              onChange={(e) => setIpAddress(e.target.value)}
+            />
+          </Box>
 
           {/* SAVE BUTTON */}
           <Button

@@ -80,13 +80,7 @@ const ServicesPage = () => {
   const [selectedService, setSelectedService] = useState(null);
   const [beneficiaries, setBeneficiaries] = useState([]);
   const [residents, setResidents] = useState([]);
-  const [printMode, setPrintMode] = useState(null);
 
-  useEffect(() => {
-    const reset = () => setPrintMode(null);
-    window.addEventListener("afterprint", reset);
-    return () => window.removeEventListener("afterprint", reset);
-  }, []);
 
   // forms
   const [serviceForm, setServiceForm] = useState(emptyService);
@@ -125,6 +119,14 @@ const ServicesPage = () => {
   useEffect(() => {
     loadServices();
     loadResidents();
+  }, []);
+
+  const [printMode, setPrintMode] = useState(null);
+
+  useEffect(() => {
+    const reset = () => setPrintMode(null);
+    window.addEventListener("afterprint", reset);
+    return () => window.removeEventListener("afterprint", reset);
   }, []);
 
   const loadServices = async () => {
@@ -560,10 +562,10 @@ const ServicesPage = () => {
     XLSX.writeFile(wb, fileName);
   };
 
-const [myRole, setMyRole] = useState("");
-const [myData, setMyData] = useState(null);
+  const [myRole, setMyRole] = useState("");
+  const [myData, setMyData] = useState(null);
 
-useEffect(() => {
+  useEffect(() => {
     const fetchMyRole = async () => {
       try {
         const res = await api.get("/auth/me");
@@ -580,7 +582,7 @@ useEffect(() => {
   }, []);
 
   return (
-    <Box sx={{ height: "calc(100vh - 150px)", overflowY: "auto" }}>
+     <Box sx={{ p: 1, pr: 4, height: "calc(100vh - 150px)", overflowY: "auto" }}>
       {/* PAGE TITLE */}
       <Box sx={{ mb: 2 }}>
         <Typography variant="h4" sx={{ fontWeight: "bold", fontFamily: "times new roman", fontSize: "36px" }}>
@@ -722,17 +724,7 @@ useEffect(() => {
                   Print Scholarship Form
                 </Button>
 
-                <Button
-                  variant="contained"
-                  className="hide-on-print"
-                  onClick={() => {
-                    setPrintMode("jobseeker");
-                    setTimeout(() => window.print(), 100);
-                  }}
-                  sx={{ height: "55px", width: "250px", ml: 2 }}
-                >
-                  Print Jobseeker Form
-                </Button>
+
               </Grid>
             </Grid>
           </Grid>
@@ -1434,6 +1426,7 @@ useEffect(() => {
 @media print {
   body * {
     visibility: hidden !important;
+
   }
 
   .print-only.active-print,
@@ -1444,7 +1437,7 @@ useEffect(() => {
   .print-only.active-print {
     position: fixed !important;
     left: 0;
-    top: 0;
+    top: 2;
     width: 100%;
     background: white;
   }
@@ -1708,262 +1701,7 @@ useEffect(() => {
         </Box>
       </div>
 
-      <div className={`print-only ${printMode === "jobseeker" ? "active-print" : ""}`}>
 
-        <Box
-          sx={{
-            width: "100%",
-            position: "relative",
-            padding: 2
-          }}
-        >
-
-          {/* VERTICAL CUT LINE (center) */}
-          <Box
-            sx={{
-              position: "absolute",
-              top: 0,
-              bottom: 0,
-              left: "50%",
-              width: "0",
-              borderLeft: "1px dashed black",
-              zIndex: 10
-            }}
-          />
-
-          {/* HORIZONTAL CUT LINE (middle) */}
-          <Box
-            sx={{
-              position: "absolute",
-              left: 0,
-              right: 0,
-              top: "50%",
-              height: "0",
-              borderTop: "1px dashed black",
-              zIndex: 10
-            }}
-          />
-
-          {/* --- YOUR 4 FORMS --- */}
-          <Box
-            sx={{
-              display: "flex",
-              flexWrap: "wrap",
-              justifyContent: "space-between",
-              gap: 2
-            }}
-          >
-            {Array.from({ length: 4 }).map((_, index) => (
-              <Box
-                key={index}
-                sx={{
-                  width: "48%",
-                  border: "2px solid black",
-                  padding: "20px",
-                  fontFamily: "Arial",
-                  fontSize: "13px",
-                  position: "relative",
-                  background: "white"
-                }}
-              >
-                {/* HEADER LOGOS */}
-                <Box sx={{ display: "flex", justifyContent: "space-between", mt: -2, mb: 1, ml: -2, mr: -2 }}>
-                  {settings.logo_url && (
-                    <img
-                      src={`${API_BASE_URL}${settings.logo_url}`}
-                      style={{ width: 50, height: 50, ml: -4 }}
-                      alt="Barangay Logo"
-                    />
-                  )}
-                  <img src={LungsodngManila} style={{ width: 50, height: 50 }} />
-                </Box>
-
-                {/* TITLE */}
-                <Typography
-                  align="center"
-                  sx={{
-                    fontSize: "14px",
-                    fontWeight: "bold",
-                    letterSpacing: 1,
-                    mt: -7,
-                    mb: 2
-                  }}
-                >
-                  BARANGAY 369, ZONE 37, <br /> DISTRICT III, MANILA
-                </Typography>
-
-                {/* REQUEST FORM FOR */}
-                <Typography sx={{ fontWeight: "bold", fontSize: "14px", mb: 1, textAlign: "center" }}>
-                  FIRST TIME JOBSEEKER CERTIFICATION REQUEST FORM
-                </Typography>
-
-                {/* CHECKBOXES */}
-
-
-                {/* --- FIELD LINES (NO HELPER FUNCTION!) --- */}
-                <Box sx={{ display: "flex", alignItems: "center", }}>
-                  <Typography sx={{ width: "100px", fontWeight: "bold", fontSize: "12px", }}>FIRST NAME:</Typography>
-                  <Box sx={{ borderBottom: "1px solid black", flexGrow: 1, height: "20px" }} />
-                </Box>
-
-                <Box sx={{ display: "flex", alignItems: "center" }}>
-                  <Typography sx={{ width: "120px", fontWeight: "bold", fontSize: "12px", }}>MIDDLE NAME:</Typography>
-                  <Box sx={{ borderBottom: "1px solid black", flexGrow: 1, height: "20px" }} />
-                </Box>
-
-
-
-                <Box sx={{ display: "flex", alignItems: "center", }}>
-                  <Typography sx={{ width: "120px", fontWeight: "bold", fontSize: "12px", }}>LAST NAME:</Typography>
-                  <Box sx={{ borderBottom: "1px solid black", flexGrow: 1, height: "20px" }} />
-                </Box>
-
-
-                <Box sx={{ display: "flex", alignItems: "center" }}>
-                  <Typography sx={{ width: "600px", fontWeight: "bold", fontSize: "11.5px", mt: .5 }}>HOW LONG HAVE YOU BEEN IN YOUR PRESENT:</Typography>
-                  <Box sx={{ borderBottom: "1px solid black", flexGrow: 1, height: "15px" }} />
-                </Box>
-
-                <Box sx={{ display: "flex", alignItems: "center" }}>
-
-                  <Box sx={{ borderBottom: "1px solid black", flexGrow: 1, height: "15px" }} />
-                </Box>
-
-                <Box sx={{ display: "flex", alignItems: "center" }}>
-                  <Typography sx={{ width: "75px", fontWeight: "bold", fontSize: "12px", }}>ADDRESS:</Typography>
-                  <Box sx={{ borderBottom: "1px solid black", flexGrow: 1, height: "20px" }} />
-                </Box>
-
-                <Box sx={{ display: "flex", alignItems: "center" }}>
-                  <Typography sx={{ width: "120px", fontWeight: "bold", fontSize: "12px" }}>DATE OF BIRTH:</Typography>
-                  <Box sx={{ borderBottom: "1px solid black", flexGrow: 1, height: "20px" }} />
-                </Box>
-
-                <Box sx={{ display: "flex", }}>
-                  <Box sx={{ display: "flex", alignItems: "center", width: "100px" }}>
-                    <Typography sx={{ width: "50px", fontWeight: "bold", fontSize: "12px", }}>AGE:</Typography>
-                    <Box sx={{ borderBottom: "1px solid black", flexGrow: 1, height: "20px" }} />
-                  </Box>
-
-                  <Box sx={{ display: "flex", alignItems: "center", flexGrow: 1, ml: 1 }}>
-                    <Typography sx={{ width: "120px", fontWeight: "bold", fontSize: "12px", }}>CIVIL STATUS:</Typography>
-                    <Box sx={{ borderBottom: "1px solid black", flexGrow: 1, height: "20px" }} />
-                  </Box>
-                </Box>
-
-                <Box sx={{ display: "flex", alignItems: "center" }}>
-                  <Typography sx={{ width: "600px", fontWeight: "bold", fontSize: "10px", }}>EDUCATIONAL LEVEL: (ELEM./HS/VOC./COLLEGE/OOSY):</Typography>
-                  <Box sx={{ borderBottom: "1px solid black", flexGrow: 1, height: "20px" }} />
-                </Box>
-
-
-                <Box sx={{ display: "flex", alignItems: "center" }}>
-                  <Box sx={{ borderBottom: "1px solid black", flexGrow: 1, height: "15px" }} />
-                </Box>
-
-                <Box
-                  sx={{
-                    display: "flex",
-                    alignItems: "center",
-                    mb: 1,
-                  }}
-                >
-                  {/* Question */}
-                  <Typography sx={{ fontWeight: "bold", fontSize: "12px", mr: 3 }}>
-                    Are you a Registered Voter?
-                  </Typography>
-
-                  {/* YES */}
-                  <Box sx={{ display: "flex", alignItems: "center", mr: 2 }}>
-                    <Box
-                      sx={{
-                        width: 13,
-                        height: 13,
-                        border: "1px solid black",
-                        borderRadius: "50%",
-                        mr: 1,
-                      }}
-                    />
-                    <Typography sx={{ fontSize: "14px", fontWeight: "bold" }}>
-                      YES
-                    </Typography>
-                  </Box>
-
-                  {/* NO */}
-                  <Box sx={{ display: "flex", alignItems: "center" }}>
-                    <Box
-                      sx={{
-                        width: 13,
-                        height: 13,
-                        border: "1px solid black",
-                        borderRadius: "50%",
-                        mr: 1,
-                      }}
-                    />
-                    <Typography sx={{ fontSize: "14px", fontWeight: "bold" }}>
-                      NO
-                    </Typography>
-                  </Box>
-                </Box>
-
-
-
-
-
-                {/* CONTACT NO */}
-                <Box sx={{ display: "flex", alignItems: "center" }}>
-                  <Typography sx={{ width: "110px", fontWeight: "bold", fontSize: "12px", }}>CONTACT NO.:</Typography>
-                  <Box sx={{ borderBottom: "1px solid black", flexGrow: 1, height: "20px" }} />
-                </Box>
-
-                <Box sx={{ display: "flex", alignItems: "center" }}>
-                  <Typography sx={{ width: "60px", fontWeight: "bold", fontSize: "12px", }}>
-                    DATE:
-                  </Typography>
-
-                  <Box
-                    sx={{
-                      borderBottom: "1px solid black",
-                      width: "150px",
-                      height: "20px",
-                      mr: 2,
-                    }}
-                  />
-
-                </Box>
-
-                <Box
-                  sx={{
-                    border: "1px solid black",
-
-                    textAlign: "center",
-                    fontSize: "12px",
-                    mt: 1,
-                    fontWeight: "bold",
-
-                  }}
-                >
-                  Please attach xerox copy of any Valid ID.
-                </Box>
-
-                {/* FOOTER */}
-
-                <Typography sx={{ fontSize: "12px", }}>
-                  Messenger: MsGilda Peralta
-                </Typography>
-
-
-                <Typography sx={{ fontSize: "12px" }}>
-                  Request Form:     (Look for Sec. Gilda / Steve Matabang)
-                </Typography>
-
-
-              </Box>
-            ))}
-          </Box>
-
-        </Box>
-      </div>
     </Box >
 
   );

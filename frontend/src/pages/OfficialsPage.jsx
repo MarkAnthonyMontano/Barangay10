@@ -51,6 +51,7 @@ const PAGE_ACCESS = [
   { key: 'calendarpage', label: 'Calendar' },
   { key: 'settings', label: 'Barangay Profile' },
   { key: 'requestpanel', label: 'Request Panel' },
+  { key: 'auditpage', label: 'History Logs'},
   { key: 'adminsecuritysettings', label: 'Settings' },
   { key: 'residentidcard', label: 'Resident ID Card' },
 ];
@@ -59,11 +60,11 @@ const ROLE_DEFAULT_ACCESS = {
   superadmin: PAGE_ACCESS.map((p) => p.key), // ALL pages
 
   admin: PAGE_ACCESS
-    .filter((p) => !['settings', 'calendarpage'].includes(p.key))
+    .filter((p) => !['settings', 'calendarpage', 'audits'].includes(p.key))
     .map((p) => p.key),
 
   user: PAGE_ACCESS
-    .filter((p) => !['officials', 'settings', 'calendarpage'].includes(p.key))
+    .filter((p) => !['officials', 'settings', 'calendarpage', 'audits'].includes(p.key))
     .map((p) => p.key),
 };
 
@@ -111,6 +112,46 @@ const OfficialsPage = () => {
 
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
+  const [myRole, setMyRole] = useState("");
+  const [myData, setMyData] = useState(null);
+  const [myAction, setMyAction] = useState("");
+
+  useEffect(() => {
+    const fetchMyRole = async () => {
+      try {
+        const res = await api.get("/auth/me");
+        setMyRole(res.data.role);
+        setMyData(res.data);
+
+      } catch (err) {
+        console.error(err);
+        showSnackbar("Failed to get my role", "error");
+      }
+    };
+
+    fetchMyRole();
+  }, []);
+
+  const AuditMyAction = async (actionMessage) => {
+    if (!myData) return;
+
+    try {
+      const actor_name = `${myData.full_name} (${myData.username})`;
+      const actor_message = `User ${actor_name} ${actionMessage}`;
+
+      await api.post("/audit_my_action", {
+        official_id: myData.official_id,
+        username: actor_name,
+        message: actor_message,
+        role: myRole,
+      });
+
+    } catch (err) {
+      console.error(err);
+      showSnackbar("Failed to audit this action", "error");
+    }
+  };
 
   const handleProfileChange = (e) => {
     const file = e.target.files?.[0] || null;
@@ -225,6 +266,7 @@ const OfficialsPage = () => {
       }));
       return;
     }
+
     setAccessForm((prev) => ({ ...prev, [name]: value }));
   };
 
@@ -289,10 +331,12 @@ const OfficialsPage = () => {
         await api.put(`/officials/${form.id}`, fd, {
           headers: { 'Content-Type': 'multipart/form-data' },
         });
+        await AuditMyAction(`Updated the record of ${form.full_name} in Official Page`);
       } else {
         await api.post('/officials', fd, {
           headers: { 'Content-Type': 'multipart/form-data' },
         });
+        await AuditMyAction(`Added a new record ${form.full_name} in Official Page`);
       }
 
       setDialogOpen(false);
@@ -324,7 +368,7 @@ const OfficialsPage = () => {
         require_otp: accessForm.require_otp,
         page_access: accessForm.page_access,
       });
-
+      await AuditMyAction(`Grant User ${accessForm.full_name} an access to ${accessForm.page_access} in Official Page`);
       setAccessDialogOpen(false);
     } catch (err) {
       console.error('Error creating user', err);
@@ -344,6 +388,7 @@ const OfficialsPage = () => {
     try {
       setDeleting(true);
       await api.delete(`/officials/${toDelete.id}`);
+      await AuditMyAction(`Deleted the record of ${toDelete.full_name} in Official Page`);
       setDeleteOpen(false);
       setToDelete(null);
       await loadOfficials();
@@ -365,7 +410,7 @@ const OfficialsPage = () => {
   };
 
   return (
-    <Box sx={{ height: "calc(100vh - 150px)", overflowY: "auto" }}>
+      <Box sx={{ p: 1, pr: 4, height: "calc(100vh - 150px)", overflowY: "auto" }}>
       {/* PAGE TITLE */}
       <Box sx={{ mb: 2 }}>
         <Typography variant="h4" sx={{ fontWeight: "bold", fontFamily: "times new roman", fontSize: "36px" }}>
@@ -375,9 +420,6 @@ const OfficialsPage = () => {
 
       <hr style={{ border: "1px solid #ccc", width: "100%" }} />
       <br />
-
-
-
 
       {/* TITLE HEADER */}
       <TableContainer

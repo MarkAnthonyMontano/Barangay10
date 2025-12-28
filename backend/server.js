@@ -16,9 +16,10 @@ const app = express();
 app.use(cors({
   origin: [
     "http://localhost:5173",
-    "https://192.168.1.5:5173"
+    "http://192.168.1.5:5173",
+    "https://192.168.1.5:5173",
   ],
-  credentials: true
+  credentials: true,
 }));
 app.use(express.json());
 
@@ -349,6 +350,7 @@ const PAGE_ACCESS = [
   { key: 'officials', label: 'Officials' },
   { key: 'calendarpage', label: 'Calendar' },
   { key: 'settings', label: 'Barangay Profile' },
+  { key: 'auditpage', label: 'History Logs' },
   { key: 'adminsecuritysettings', label: 'Settings' },
   { key: 'residentidcard', label: 'Resident ID Card' },
 ];
@@ -749,17 +751,20 @@ app.put("/api/settings", verifyToken,
 
         logo_url: newLogo,
         bg_image: newBg,
+
+        ip_address: body.ip_address !== "" ? body.ip_address : old.ip_address,
       };
 
       // SAVE MERGED DATA
       await query(
         `UPDATE company_settings SET
-          company_name=?, address=?, header_color=?, footer_text=?, footer_color=?,
-          logo_url=?, bg_image=?, main_button_color=?, sidebar_button_color=?
-         WHERE id = 1`,
+    company_name=?, address=?, ip_address=?, header_color=?, footer_text=?, footer_color=?,
+    logo_url=?, bg_image=?, main_button_color=?, sidebar_button_color=?
+   WHERE id = 1`,
         [
           merged.company_name,
           merged.address,
+          merged.ip_address, // ✅ NEW
           merged.header_color,
           merged.footer_text,
           merged.footer_color,
@@ -839,7 +844,7 @@ app.post('/api/residents', upload.single('profile_img'), verifyToken, async (req
         precint_no,
         fullname_emergency,
         contact_no_emergency,
-        status
+        status ?? 1
       ]
     );
 
@@ -854,7 +859,6 @@ app.post('/api/residents', upload.single('profile_img'), verifyToken, async (req
   }
 });
 
-// PUT /api/residents/:id - update (protected)
 // PUT /api/residents/:id - update (protected)
 app.put('/api/residents/:id', upload.single('profile_img'), verifyToken, async (req, res) => {
   try {
@@ -956,7 +960,9 @@ app.post("/api/request-id", verifyToken, async (req, res) => {
   }
 });
 
+
 // ===================== HOUSEHOLDS =====================
+
 // GET /api/households
 app.get('/api/households', async (req, res) => {
   try {
@@ -1083,6 +1089,27 @@ app.post('/api/households/:id/members', verifyToken, async (req, res) => {
   }
 });
 
+app.delete('/api/households/:householdId/members/:memberId', verifyToken, async (req, res) => {
+  try {
+    const { householdId, memberId } = req.params;
+
+    await pool.query(
+      `DELETE FROM household_members 
+       WHERE household_id = ? AND resident_id = ?`,
+      [householdId, memberId]
+    );
+
+    res.json({
+      message: "Member successfully removed from household",
+    });
+  } catch (err) {
+    console.error("Error dropping household member:", err);
+    res.status(500).json({
+      message: "Error dropping household member",
+    });
+  }
+});
+
 // ===================== INCIDENTS =====================
 
 // GET /api/incidents
@@ -1189,6 +1216,19 @@ app.put('/api/incidents/:id', verifyToken, async (req, res) => {
     res.status(500).json({ message: 'Error updating incident' });
   }
 });
+
+app.delete('/api/incidents/:id', verifyToken, async (req, res) => {
+  try {
+    const incidentID = req.params.id;
+
+    await pool.query('DELETE FROM incidents WHERE id = ?', [incidentID]);
+
+    res.json({message: "The record successfully deleted"}); 
+  } catch(err) {
+    console.error('Error in deleting incidents:', err);
+    res.status(500).json({ message: 'Error in deleting incidents' });
+  }
+})
 
 // ===================== SERVICES =====================
 
@@ -2123,22 +2163,23 @@ app.post("/api/certificate-templates", verifyToken, async (req, res) => {
 
 
 app.put("/api/certificate-templates/:id", verifyToken, async (req, res) => {
-  console.log("PUT HIT");
-  console.log("PARAM ID:", req.params.id);
-  console.log("BODY:", req.body);
-
   const { id } = req.params;
   const { body_html } = req.body;
 
+  if (typeof body_html !== "string") {
+    return res.status(400).json({ message: "Invalid body_html" });
+  }
+
   const [result] = await pool.query(
-    `UPDATE certificate_templates SET body_html = ? WHERE template_id = ?`,
+    `UPDATE certificate_templates
+     SET body_html = ?, updated_at = NOW()
+     WHERE template_id = ?`,
     [body_html, id]
   );
 
-  console.log("AFFECTED ROWS:", result.affectedRows);
-
   res.json({ affectedRows: result.affectedRows });
 });
+
 
 // ===================== PRINT REQUESTS =====================
 app.post("/api/print-requests", verifyToken, async (req, res) => {
@@ -2184,7 +2225,34 @@ app.post("/api/print-requests", verifyToken, async (req, res) => {
   }
 });
 
+// ======================= AUDIT LOGS =============================
+app.get('/api/audit_logs', async (req, res) => {
+  try {
+    const [rows] = await pool.query("SELECT * FROM audit");
 
+    if(rows.length === 0) {
+      return res.status(400).json({message: "No records existed in this page"})
+    }
+
+    res.json(rows);
+  } catch (err) {
+    console.error("Error fetching logs:", err);
+    res.status(500).json({ message: "Error fetching logs" });
+  }
+});
+
+app.post('/api/audit_my_action', verifyToken, async (req, res) => {
+  try{
+    const {official_id, username, message, role} = req.body;
+
+    await pool.query('INSERT INTO audit(actor_id, actor_name, message, role) VALUES (?, ?, ?, ?)', [official_id, username, message, role]);
+
+    res.json({message: "This action was successfully audited"});
+  }catch(err){
+    console.log("Error: ", err);
+    res.status(500).json({message: "Internal Server Error", err});
+  }
+})
 
 const PORT = process.env.WEB_PORT || 5000;
 app.listen(PORT, '0.0.0.0', () => {

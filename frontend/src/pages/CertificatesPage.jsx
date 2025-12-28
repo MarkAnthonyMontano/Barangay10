@@ -119,12 +119,15 @@ const CertificatesPage = () => {
   const isBarangayCertificate = certType === "barangay_certificate";
 
   const [residentAddress, setResidentAddress] = useState("");
+  const [printMode, setPrintMode] = useState(null);
 
-  const [certTextStyle, setCertTextStyle] = useState({
-    fontWeight: "bold",
-    textDecoration: "underline",
-    color: "#000000",
-  });
+  useEffect(() => {
+    const reset = () => setPrintMode(null);
+    window.addEventListener("afterprint", reset);
+    return () => window.removeEventListener("afterprint", reset);
+  }, []);
+
+
 
   const isRA11261 = selectedCertificate === "ra_11261";
 
@@ -144,14 +147,11 @@ const CertificatesPage = () => {
     ? customCert
     : CERTIFICATE_TYPES.find(c => c.value === normalizedCertType)?.label || "";
 
-
   const isCustomSubtitle = subtitleType === 'custom';
 
   const finalSubtitle = isCustomSubtitle
     ? customSubtitle
     : CERTIFICATE_SUBTITLES.find(s => s.value === subtitleType)?.label || '';
-
-
 
   const isBarangayIndigency = certType === "barangay_indigency";
   const isIndigency =
@@ -180,47 +180,55 @@ const CertificatesPage = () => {
   const canvasRef = useRef(null);
 
   const openCamera = async () => {
-    // 🔴 CAMERA REQUIRES HTTPS OR LOCALHOST
-    if (
-      window.location.protocol !== "https:" &&
-      window.location.hostname !== "localhost"
-    ) {
-      Snackbar(
-        "Camera access requires HTTPS or localhost.\n\n" +
-        "Please access this site using:\n" +
-        "https://192.168.1.9:5173"
+    const { protocol, hostname } = window.location;
+
+    const isLocalhost =
+      hostname === "localhost" || hostname === "127.0.0.1";
+
+    let allowedIp = null;
+
+    try {
+      const savedSettings = JSON.parse(
+        localStorage.getItem("company_settings")
+      );
+      allowedIp = savedSettings?.ip_address || null;
+    } catch {
+      allowedIp = null;
+    }
+
+    const isAllowedNetwork =
+      allowedIp && hostname === allowedIp;
+
+    const isSecure = protocol === "https:";
+
+    // ❌ Block only truly invalid cases
+    if (!isSecure && !isLocalhost && !isAllowedNetwork) {
+      showSnackbar(
+        `Camera access blocked.\n\nAllowed:\n• localhost\n• https\n• ${allowedIp ?? "configured LAN IP"}`,
+        "error"
       );
       return;
     }
 
+    // ✅ SAFE TO OPEN CAMERA
     setCameraOpen(true);
     setCapturedImage(null);
     setPreviewMode(false);
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: "environment", // back camera if available
-        },
+        video: { facingMode: "user" },
         audio: false,
       });
 
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-      }
+      videoRef.current.srcObject = stream;
+      await videoRef.current.play();
     } catch (err) {
-      console.error("Camera error:", err);
-
-      if (err.name === "NotAllowedError") {
-        showSnackbar("Camera permission denied. Please allow camera access.");
-      } else if (err.name === "NotFoundError") {
-        showSnackbar("No camera device found.");
-      } else {
-        showSnackbar("Unable to access camera.");
-      }
+      showSnackbar("Unable to access camera", "error");
     }
   };
+
+
 
 
   const capturePhoto = () => {
@@ -375,8 +383,6 @@ const CertificatesPage = () => {
     ? `${API_ROOT}${secretaryOfficial.signature_path.startsWith("/") ? "" : "/"}${secretaryOfficial.signature_path}`
     : null;
 
-
-
   // Build safe image URL
   const captainProfileUrl = captainOfficial?.profile_img
     ? captainOfficial.profile_img.startsWith("http")
@@ -386,6 +392,7 @@ const CertificatesPage = () => {
 
   const [myRole, setMyRole] = useState("");
   const [myData, setMyData] = useState(null);
+  const [myAction, setMyAction] = useState("");
 
   useEffect(() => {
     const fetchMyRole = async () => {
@@ -402,6 +409,26 @@ const CertificatesPage = () => {
 
     fetchMyRole();
   }, []);
+
+  const AuditMyAction = async (actionMessage) => {
+    if (!myData) return;
+
+    try {
+      const actor_name = `${myData.full_name} (${myData.username})`;
+      const actor_message = `User ${actor_name} ${actionMessage}`;
+
+      await api.post("/audit_my_action", {
+        official_id: myData.official_id,
+        username: actor_name,
+        message: actor_message,
+        role: myRole,
+      });
+
+    } catch (err) {
+      console.error(err);
+      showSnackbar("Failed to audit this action", "error");
+    }
+  };
 
   const printRef = useRef(null);
 
@@ -480,6 +507,8 @@ const CertificatesPage = () => {
 
     pdf.addImage(imgData, "PNG", 0, 0, pdfWidth, pdfHeight);
     pdf.save("Barangay_Certificate.pdf");
+
+    await AuditMyAction("Exported a pdf file of a certificate/document in Certificate Page");
   };
 
   const checkIfCanPrint = async () => {
@@ -504,26 +533,6 @@ const CertificatesPage = () => {
       setError("Certificate not ready");
       return false;
     }
-  };
-
-  const handlePrint = async () => {
-    setError("");
-
-    const canPrint = await checkIfCanPrint();
-    if (!canPrint) return;
-
-    // Fetch template ONLY for this certificate
-    const res = await axios.get(
-      `/api/certificate-templates/${selectedCertificate}`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      }
-    );
-
-    setTemplate(res.data);
-    setOpenPrint(true); // or window.print()
   };
 
 
@@ -572,22 +581,31 @@ const CertificatesPage = () => {
   `;
   };
 
+  const formatIssueDate = (issueDate) => {
+    if (!issueDate) return "";
+
+    const d = new Date(issueDate);
+    const day = d.getDate();
+
+    const ordinal =
+      day % 10 === 1 && day !== 11
+        ? "st"
+        : day % 10 === 2 && day !== 12
+          ? "nd"
+          : day % 10 === 3 && day !== 13
+            ? "rd"
+            : "th";
+
+    const month = d.toLocaleString("en-US", { month: "long" });
+    const year = d.getFullYear();
+
+    return `${day}<sup>${ordinal}</sup> day of ${month}, ${year}`;
+  };
+
+
   const [certificateBody, setCertificateBody] = useState("");
   const [isManuallyEdited, setIsManuallyEdited] = useState(false);
 
-  useEffect(() => {
-    if (!isManuallyEdited) {
-      setCertificateBody(generateDefaultCertificateBody());
-    }
-  }, [
-    selectedResident,
-    residentAddress,
-    purpose,
-    issueDate,
-    barangayName,
-    municipality,
-    province
-  ]);
 
 
   const [requestStatus, setRequestStatus] = useState(null);
@@ -678,14 +696,34 @@ const CertificatesPage = () => {
 
       console.log("TEMPLATE:", res.data);
 
-      setTemplateId(res.data.template_id); // 🔥 REQUIRED
+      setTemplateId(res.data.template_id);
       setCertificateBody(res.data.body_html);
+
+      setIsManuallyEdited(false); // 🔥 IMPORTANT
     };
 
     loadTemplate();
   }, []);
 
+  useEffect(() => {
+    // if template exists → NEVER overwrite
+    if (templateId) return;
 
+    // if user already edited → NEVER overwrite
+    if (isManuallyEdited) return;
+
+    setCertificateBody(generateDefaultCertificateBody());
+  }, [
+    selectedResident,
+    residentAddress,
+    purpose,
+    issueDate,
+    barangayName,
+    municipality,
+    province,
+    templateId,
+    isManuallyEdited
+  ]);
 
   const openEditor = () => {
     setIsManuallyEdited(true);
@@ -693,6 +731,52 @@ const CertificatesPage = () => {
   };
 
 
+
+  const saveTemplate = async () => {
+    if (!templateId) {
+      console.error("No templateId, cannot save");
+      return;
+    }
+
+    try {
+      console.log("SAVING TEMPLATE HTML:", certificateBody);
+
+      await api.put(`/certificate-templates/${templateId}`, {
+        body_html: certificateBody,
+      });
+
+      setIsManuallyEdited(false); // 🔥 lock regeneration
+      setEditorOpen(false);       // close dialog
+
+      console.log("Template saved successfully");
+    } catch (err) {
+      console.error("Failed to save template:", err);
+      alert("Failed to save template");
+    }
+  };
+
+  const getFullName = () => {
+    if (!selectedResident) return "";
+
+    const { first_name, middle_name, last_name } = selectedResident;
+
+    return [first_name, middle_name, last_name]
+      .filter(Boolean)
+      .join(" ");
+  };
+
+  const renderCertificateBody = () => {
+    if (!certificateBody) return "";
+
+    return certificateBody
+      .replace(/{{FULL_NAME}}/g, getFullName())
+      .replace(/{{ADDRESS}}/g, residentAddress || "")
+      .replace(/{{PURPOSE}}/g, purpose || "")
+      .replace(/{{ISSUE_DATE}}/g, formatIssueDate(issueDate))
+      .replace(/{{BARANGAY}}/g, barangayName || "")
+      .replace(/{{MUNICIPALITY}}/g, municipality || "")
+      .replace(/{{PROVINCE}}/g, province || "");
+  };
 
 
   const cameraModal = (
@@ -806,7 +890,7 @@ const CertificatesPage = () => {
   return (
 
 
-    <Box sx={{ height: "calc(200vh - 150px)", overflowY: "auto" }}>
+    <Box sx={{ p: 1, pr: 4, height: "calc(100vh - 150px)", overflowY: "auto" }}>
       {/* PAGE TITLE */}
       <Box sx={{ mb: 2 }}>
         <Typography variant="h4" sx={{ fontWeight: "bold", fontFamily: "times new roman", fontSize: "36px" }}>
@@ -817,81 +901,42 @@ const CertificatesPage = () => {
 
       <style>
         {`
-    /* Screen: show normal UI, hide the print-only sheet */
-    @media screen {
-      .print-only {
-        display: none !important;
-      }
-    }
+/* Screen: show normal UI */
+@media screen {
+  .print-only {
+    display: none !important;
+  }
+}
 
-   @media print {
+@media print {
   body * {
     visibility: hidden !important;
   }
 
-  .print-only, .print-only * {
+  .print-only.active-print,
+  .print-only.active-print * {
     visibility: visible !important;
   }
 
-  /* REMOVE fixed positioning */
-  .print-only {
-    position: static !important; /* or just remove the position line */
-    left: auto !important;
-    top: auto !important;
-    width: auto !important;
-    margin: 0 !important;
-    padding: 0 !important;
+  .print-only.active-print {
+    position: fixed !important;
+    top: 0;
+    left: 0;
+    width: 100%;
+    background: white;
   }
 
-  .page-break {
-    break-after: page;
-    page-break-after: always;
+  .hide-on-print {
+    display: none !important;
   }
 
-  .print-page {
-    break-inside: avoid;
-    page-break-inside: avoid;
+  @page {
+    margin: 10mm;
   }
 }
-
-
-
-    /* Print: hide everything, then show only .print-only */
-    @media print {
-      /* hide everything first */
-      body * {
-        visibility: hidden !important;
-      }
-
-      /* make the print-only block and its children visible */
-      .print-only, .print-only * {
-        visibility: visible !important;
-      }
-
-      /* place the print-only block at the top/left and full width */
-      .print-only {
-        position: fixed !important;
-        left: 0 !important;
-        top: 0 !important;
-        width: 100% !important;
-        /* ensure background prints white */
-        background: white !important;
-        margin: 0 !important;
-        padding: 0 !important;
-      }
-
-      /* hide any UI elements you explicitly want removed (buttons, nav, etc.) */
-      .hide-on-print {
-        display: none !important;
-      }
-
-      /* optional: remove default browser margins (use with care) */
-      @page {
-        margin: 10mm;
-      }
-    }
-  `}
+`}
       </style>
+
 
       <hr style={{ border: "1px solid #ccc", width: "100%" }} />
       {cameraModal}
@@ -1275,150 +1320,168 @@ const CertificatesPage = () => {
 
 
 
-          <Grid container spacing={2}>
-            <Grid item xs={12}>
-              <TextField
-                label="Barangay Name"
-                value={barangayName}
-                onChange={(e) => setBarangayName(e.target.value)}
-                fullWidth
-              />
-            </Grid>
+          <Card sx={{ p: 3 }}>
+            {/* ================= FORM CONTENT ================= */}
+            <Grid container spacing={2}>
+              <Grid item xs={12}>
+                <TextField
+                  label="Barangay Name"
+                  value={barangayName}
+                  onChange={(e) => setBarangayName(e.target.value)}
+                  fullWidth
+                />
+              </Grid>
 
-            <Grid item xs={12} md={6}>
-              <TextField
-                label="Municipality / City"
-                value={municipality}
-                onChange={(e) => setMunicipality(e.target.value)}
-                fullWidth
-              />
-            </Grid>
+              <Grid item xs={12} md={6}>
+                <TextField
+                  label="Municipality / City"
+                  value={municipality}
+                  onChange={(e) => setMunicipality(e.target.value)}
+                  fullWidth
+                />
+              </Grid>
 
-            <Grid item xs={12} md={6}>
-              <TextField
-                label="Province"
-                value={province}
-                onChange={(e) => setProvince(e.target.value)}
-                fullWidth
-              />
-            </Grid>
+              <Grid item xs={12} md={6}>
+                <TextField
+                  label="Province"
+                  value={province}
+                  onChange={(e) => setProvince(e.target.value)}
+                  fullWidth
+                />
+              </Grid>
 
-            <Grid item xs={12} md={6}>
-              <TextField
-                label="Punong Barangay"
-                value={captainName}
-                onChange={(e) => setCaptainName(e.target.value)}
-                fullWidth
-              />
-            </Grid>
+              <Grid item xs={12} md={6}>
+                <TextField
+                  label="Punong Barangay"
+                  value={captainName}
+                  onChange={(e) => setCaptainName(e.target.value)}
+                  fullWidth
+                />
+              </Grid>
 
-            <Grid item xs={12} md={6}>
-              <TextField
-                label="Barangay Secretary"
-                value={secretaryName}
-                onChange={(e) => setSecretaryName(e.target.value)}
-                fullWidth
-              />
-            </Grid>
+              <Grid item xs={12} md={6}>
+                <TextField
+                  label="Barangay Secretary"
+                  value={secretaryName}
+                  onChange={(e) => setSecretaryName(e.target.value)}
+                  fullWidth
+                />
+              </Grid>
 
-            {certType === "business_permit" && (
-              <>
-                <Grid item xs={12}>
-                  <TextField
-                    label="Business Name"
-                    value={businessName}
-                    onChange={(e) => setBusinessName(e.target.value)}
-                    fullWidth
-                    required
-                  />
-                </Grid>
+              {certType === "business_permit" && (
+                <>
+                  <Grid item xs={12}>
+                    <TextField
+                      label="Business Name"
+                      value={businessName}
+                      onChange={(e) => setBusinessName(e.target.value)}
+                      fullWidth
+                      required
+                    />
+                  </Grid>
 
-                <Grid item xs={12}>
-                  <TextField
-                    label="Business Address"
-                    value={businessAddress}
-                    onChange={(e) => setBusinessAddress(e.target.value)}
-                    fullWidth
-                    required
-                  />
-                </Grid>
+                  <Grid item xs={12}>
+                    <TextField
+                      label="Business Address"
+                      value={businessAddress}
+                      onChange={(e) => setBusinessAddress(e.target.value)}
+                      fullWidth
+                      required
+                    />
+                  </Grid>
 
-                <Grid item xs={12}>
-                  <TextField
-                    label="Nature of Business"
-                    placeholder="e.g. Laundry Shop Business"
-                    value={businessNature}
-                    onChange={(e) => setBusinessNature(e.target.value)}
-                    fullWidth
-                    required
-                  />
-                </Grid>
-              </>
-            )}
-
-
-          </Grid>
-          {myRole === "User" && (
-            <>
-              {checkingPermission ? (
-                <Button
-                  variant="contained"
-                  disabled
-                  sx={{ mt: 3, py: 1.5, width: "260px" }}
-                >
-                  Checking permission...
-                </Button>
-              ) : !canPrint ? (
-                <Button
-                  variant="contained"
-                  color="primary"
-                  sx={{ mt: 3, py: 1.5, width: "260px" }}
-                  onClick={requestCertificate}
-                >
-                  Request Certificate
-                </Button>
-              ) : (
-                <Button
-                  variant="contained"
-                  onClick={handleGeneratePdfUser}
-                  sx={{ mt: 3, py: 1.5, width: "260px" }}
-                >
-                  Generate PDF
-                </Button>
+                  <Grid item xs={12}>
+                    <TextField
+                      label="Nature of Business"
+                      value={businessNature}
+                      onChange={(e) => setBusinessNature(e.target.value)}
+                      fullWidth
+                      required
+                    />
+                  </Grid>
+                </>
               )}
-            </>
-          )}
+            </Grid>
 
-          {myRole === "SuperAdmin" && (
-            <Button
-              variant="contained"
-              color="success"
-              sx={{ mt: 3, py: 1.5, width: "260px" }}
-              onClick={handleGeneratePdfSuperAdmin}
+            {/* ================= FOOTER ACTIONS ================= */}
+            <Grid
+              container
+              spacing={2}
+              sx={{ mt: 4, }}
+
+              justifyContent="space-between"
+              alignItems="center"
             >
-              Generate PDF
-            </Button>
-          )}
+              {/* LEFT CORNER */}
+              <Grid item>
+                {myRole === "User" && (
+                  <>
+                    {checkingPermission ? (
+                      <Button variant="contained" sx={{ height: "56px", width: "223px" }} disabled>
+                        Checking permission...
+                      </Button>
+                    ) : !canPrint ? (
+                      <Button variant="contained" sx={{ height: "56px", width: "223px" }} onClick={requestCertificate}>
+                        Request Certificate
+                      </Button>
+                    ) : (
+                      <Button variant="contained" sx={{ height: "56px", width: "223px" }} onClick={handleGeneratePdfUser}>
+                        Generate PDF
+                      </Button>
+                    )}
+                  </>
+                )}
 
+                {myRole === "SuperAdmin" && (
+                  <Button
+                    variant="contained"
+                    color="success"
+                    sx={{ height: "56px", width: "223px" }}
+                    onClick={handleGeneratePdfSuperAdmin}
+                  >
+                    Generate PDF
+                  </Button>
+                )}
 
+                <Button
+                  variant="contained"
+                  sx={{ ml: 2, height: "56px", width: "223px" }}
+                  onClick={openEditor}
+                >
+                  Edit Certificate Content
+                </Button>
+              </Grid>
 
+              {/* RIGHT CORNER */}
+              <Grid item>
+                <Button
+                  variant="contained"
+                  className="hide-on-print"
 
-          <Button
-            variant="contained"
-            className="hide-on-print"
-            onClick={() => window.print()}
-            sx={{ mt: 3, py: 1.5, width: "250px", ml: 2 }}
-          >
-            Print Certificate Form
-          </Button>
+                  onClick={() => {
+                    setPrintMode("certificate_form");
+                    setTimeout(() => window.print(), 100);
+                  }}
+                  sx={{ mr: 2, height: "56px", width: "223px" }}
+                >
+                  Print Certificate
+                </Button>
 
-          <Button
-            variant="contained"
-            sx={{ mt: 3, py: 1.5, width: "250px", ml: 2 }}
-            onClick={openEditor}
-          >
-            Edit Certificate Text
-          </Button>
+                <Button
+                  variant="contained"
+                  className="hide-on-print"
+                  sx={{ height: "56px", width: "223px" }}
+                  onClick={() => {
+                    setPrintMode("jobseeker");
+                    setTimeout(() => window.print(), 100);
+                  }}
+                >
+                  Print Jobseeker
+                </Button>
+              </Grid>
+            </Grid>
+          </Card>
+
 
         </Card>
       </Grid>
@@ -2136,16 +2199,30 @@ const CertificatesPage = () => {
                       <Box
                         ref={printRef}
                         sx={{
-                          mt: 2,
+
                           fontSize: "19px",
                           fontFamily: "Times New Roman",
                           lineHeight: 1.7,
-                          marginLeft: 6,
+                          width: "100%",                     // 🔥 PAPER-LIKE MARGINS
+
+                          // 🔥 paragraph formatting
+                          "& p": {
+                            textAlign: "justify",
+                            textIndent: "1.25cm",
+                            marginBottom: "16px",
+                          },
+
+                          // 🔥 first paragraph (To Whom It May Concern)
+                          "& p:first-of-type": {
+                            textIndent: 0,
+                            marginBottom: "24px",
+                          },
                         }}
                         dangerouslySetInnerHTML={{
-                          __html: certificateBody,
+                          __html: renderCertificateBody(),
                         }}
                       />
+
 
                     )}
                   </Box>
@@ -3180,7 +3257,7 @@ const CertificatesPage = () => {
 
 
 
-      <div className="print-only">
+      <div className={`print-only ${printMode === "certificate_form" ? "active-print" : ""}`}>
         <Box
           sx={{
             width: "100%",
@@ -3443,6 +3520,263 @@ const CertificatesPage = () => {
         </Box>
       </div>
 
+      <div className={`print-only ${printMode === "jobseeker" ? "active-print" : ""}`}>
+
+        <Box
+          sx={{
+            width: "100%",
+            position: "relative",
+            padding: 2
+          }}
+        >
+
+          {/* VERTICAL CUT LINE (center) */}
+          <Box
+            sx={{
+              position: "absolute",
+              top: 0,
+              bottom: 0,
+              left: "50%",
+              width: "0",
+              borderLeft: "1px dashed black",
+              zIndex: 10
+            }}
+          />
+
+          {/* HORIZONTAL CUT LINE (middle) */}
+          <Box
+            sx={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              top: "50%",
+              height: "0",
+              borderTop: "1px dashed black",
+              zIndex: 10
+            }}
+          />
+
+          {/* --- YOUR 4 FORMS --- */}
+          <Box
+            sx={{
+              display: "flex",
+              flexWrap: "wrap",
+              justifyContent: "space-between",
+              gap: 2
+            }}
+          >
+            {Array.from({ length: 4 }).map((_, index) => (
+              <Box
+                key={index}
+                sx={{
+                  width: "48%",
+                  border: "2px solid black",
+                  padding: "20px",
+                  fontFamily: "Arial",
+                  fontSize: "13px",
+                  position: "relative",
+                  background: "white"
+                }}
+              >
+                {/* HEADER LOGOS */}
+                <Box sx={{ display: "flex", justifyContent: "space-between", mt: -2, mb: 1, ml: -2, mr: -2 }}>
+                  {settings.logo_url && (
+                    <img
+                      src={`${API_BASE_URL}${settings.logo_url}`}
+                      style={{ width: 50, height: 50, ml: -4 }}
+                      alt="Barangay Logo"
+                    />
+                  )}
+                  <img src={LungsodngManila} style={{ width: 50, height: 50 }} />
+                </Box>
+
+                {/* TITLE */}
+                <Typography
+                  align="center"
+                  sx={{
+                    fontSize: "14px",
+                    fontWeight: "bold",
+                    letterSpacing: 1,
+                    mt: -7,
+                    mb: 2
+                  }}
+                >
+                  BARANGAY 369, ZONE 37, <br /> DISTRICT III, MANILA
+                </Typography>
+
+                {/* REQUEST FORM FOR */}
+                <Typography sx={{ fontWeight: "bold", fontSize: "14px", mb: 1, textAlign: "center" }}>
+                  FIRST TIME JOBSEEKER CERTIFICATION REQUEST FORM
+                </Typography>
+
+                {/* CHECKBOXES */}
+
+
+                {/* --- FIELD LINES (NO HELPER FUNCTION!) --- */}
+                <Box sx={{ display: "flex", alignItems: "center", }}>
+                  <Typography sx={{ width: "100px", fontWeight: "bold", fontSize: "12px", }}>FIRST NAME:</Typography>
+                  <Box sx={{ borderBottom: "1px solid black", flexGrow: 1, height: "20px" }} />
+                </Box>
+
+                <Box sx={{ display: "flex", alignItems: "center" }}>
+                  <Typography sx={{ width: "120px", fontWeight: "bold", fontSize: "12px", }}>MIDDLE NAME:</Typography>
+                  <Box sx={{ borderBottom: "1px solid black", flexGrow: 1, height: "20px" }} />
+                </Box>
+
+
+
+                <Box sx={{ display: "flex", alignItems: "center", }}>
+                  <Typography sx={{ width: "120px", fontWeight: "bold", fontSize: "12px", }}>LAST NAME:</Typography>
+                  <Box sx={{ borderBottom: "1px solid black", flexGrow: 1, height: "20px" }} />
+                </Box>
+
+
+                <Box sx={{ display: "flex", alignItems: "center" }}>
+                  <Typography sx={{ width: "600px", fontWeight: "bold", fontSize: "11.5px", mt: .5 }}>HOW LONG HAVE YOU BEEN IN YOUR PRESENT:</Typography>
+                  <Box sx={{ borderBottom: "1px solid black", flexGrow: 1, height: "15px" }} />
+                </Box>
+
+                <Box sx={{ display: "flex", alignItems: "center" }}>
+
+                  <Box sx={{ borderBottom: "1px solid black", flexGrow: 1, height: "15px" }} />
+                </Box>
+
+                <Box sx={{ display: "flex", alignItems: "center" }}>
+                  <Typography sx={{ width: "75px", fontWeight: "bold", fontSize: "12px", }}>ADDRESS:</Typography>
+                  <Box sx={{ borderBottom: "1px solid black", flexGrow: 1, height: "20px" }} />
+                </Box>
+
+                <Box sx={{ display: "flex", alignItems: "center" }}>
+                  <Typography sx={{ width: "120px", fontWeight: "bold", fontSize: "12px" }}>DATE OF BIRTH:</Typography>
+                  <Box sx={{ borderBottom: "1px solid black", flexGrow: 1, height: "20px" }} />
+                </Box>
+
+                <Box sx={{ display: "flex", }}>
+                  <Box sx={{ display: "flex", alignItems: "center", width: "100px" }}>
+                    <Typography sx={{ width: "50px", fontWeight: "bold", fontSize: "12px", }}>AGE:</Typography>
+                    <Box sx={{ borderBottom: "1px solid black", flexGrow: 1, height: "20px" }} />
+                  </Box>
+
+                  <Box sx={{ display: "flex", alignItems: "center", flexGrow: 1, ml: 1 }}>
+                    <Typography sx={{ width: "120px", fontWeight: "bold", fontSize: "12px", }}>CIVIL STATUS:</Typography>
+                    <Box sx={{ borderBottom: "1px solid black", flexGrow: 1, height: "20px" }} />
+                  </Box>
+                </Box>
+
+                <Box sx={{ display: "flex", alignItems: "center" }}>
+                  <Typography sx={{ width: "600px", fontWeight: "bold", fontSize: "10px", }}>EDUCATIONAL LEVEL: (ELEM./HS/VOC./COLLEGE/OOSY):</Typography>
+                  <Box sx={{ borderBottom: "1px solid black", flexGrow: 1, height: "20px" }} />
+                </Box>
+
+
+                <Box sx={{ display: "flex", alignItems: "center" }}>
+                  <Box sx={{ borderBottom: "1px solid black", flexGrow: 1, height: "15px" }} />
+                </Box>
+
+                <Box
+                  sx={{
+                    display: "flex",
+                    alignItems: "center",
+                    mb: 1,
+                  }}
+                >
+                  {/* Question */}
+                  <Typography sx={{ fontWeight: "bold", fontSize: "12px", mr: 3 }}>
+                    Are you a Registered Voter?
+                  </Typography>
+
+                  {/* YES */}
+                  <Box sx={{ display: "flex", alignItems: "center", mr: 2 }}>
+                    <Box
+                      sx={{
+                        width: 13,
+                        height: 13,
+                        border: "1px solid black",
+                        borderRadius: "50%",
+                        mr: 1,
+                      }}
+                    />
+                    <Typography sx={{ fontSize: "14px", fontWeight: "bold" }}>
+                      YES
+                    </Typography>
+                  </Box>
+
+                  {/* NO */}
+                  <Box sx={{ display: "flex", alignItems: "center" }}>
+                    <Box
+                      sx={{
+                        width: 13,
+                        height: 13,
+                        border: "1px solid black",
+                        borderRadius: "50%",
+                        mr: 1,
+                      }}
+                    />
+                    <Typography sx={{ fontSize: "14px", fontWeight: "bold" }}>
+                      NO
+                    </Typography>
+                  </Box>
+                </Box>
+
+
+
+
+
+                {/* CONTACT NO */}
+                <Box sx={{ display: "flex", alignItems: "center" }}>
+                  <Typography sx={{ width: "110px", fontWeight: "bold", fontSize: "12px", }}>CONTACT NO.:</Typography>
+                  <Box sx={{ borderBottom: "1px solid black", flexGrow: 1, height: "20px" }} />
+                </Box>
+
+                <Box sx={{ display: "flex", alignItems: "center" }}>
+                  <Typography sx={{ width: "60px", fontWeight: "bold", fontSize: "12px", }}>
+                    DATE:
+                  </Typography>
+
+                  <Box
+                    sx={{
+                      borderBottom: "1px solid black",
+                      width: "150px",
+                      height: "20px",
+                      mr: 2,
+                    }}
+                  />
+
+                </Box>
+
+                <Box
+                  sx={{
+                    border: "1px solid black",
+
+                    textAlign: "center",
+                    fontSize: "12px",
+                    mt: 1,
+                    fontWeight: "bold",
+
+                  }}
+                >
+                  Please attach xerox copy of any Valid ID.
+                </Box>
+
+                {/* FOOTER */}
+
+                <Typography sx={{ fontSize: "12px", }}>
+                  Messenger: MsGilda Peralta
+                </Typography>
+
+
+                <Typography sx={{ fontSize: "12px" }}>
+                  Request Form:     (Look for Sec. Gilda / Steve Matabang)
+                </Typography>
+
+
+              </Box>
+            ))}
+          </Box>
+
+        </Box>
+      </div>
+
       <Dialog
         open={editorOpen}
         onClose={() => setEditorOpen(false)}
@@ -3527,7 +3861,7 @@ const CertificatesPage = () => {
           <Button
             variant="contained"
             color="primary"
-            onClick={() => setEditorOpen(false)}
+            onClick={saveTemplate}
             sx={{
               fontWeight: "bold",
               px: 4,
@@ -3535,6 +3869,7 @@ const CertificatesPage = () => {
           >
             Save Changes
           </Button>
+
         </DialogActions>
       </Dialog>
 

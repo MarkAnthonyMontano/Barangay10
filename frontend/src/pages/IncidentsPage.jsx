@@ -256,10 +256,11 @@ const IncidentsPage = () => {
     }
   };
 
-const [myRole, setMyRole] = useState("");
-const [myData, setMyData] = useState(null);
+  const [myRole, setMyRole] = useState("");
+  const [myData, setMyData] = useState(null);
+  const [myAction, setMyAction] = useState("");
 
-useEffect(() => {
+  useEffect(() => {
     const fetchMyRole = async () => {
       try {
         const res = await api.get("/auth/me");
@@ -275,8 +276,28 @@ useEffect(() => {
     fetchMyRole();
   }, []);
 
+  const AuditMyAction = async (actionMessage) => {
+    if (!myData) return;
+
+    try {
+      const actor_name = `${myData.full_name} (${myData.username})`;
+      const actor_message = `User ${actor_name} ${actionMessage}`;
+
+      await api.post("/audit_my_action", {
+        official_id: myData.official_id,
+        username: actor_name,
+        message: actor_message,
+        role: myRole,
+      });
+
+    } catch (err) {
+      console.error(err);
+      showSnackbar("Failed to audit this action", "error");
+    }
+  };
+
   return (
-    <Box sx={{ height: "calc(100vh - 150px)", overflowY: "auto" }}>
+      <Box sx={{ p: 1, pr: 4, height: "calc(100vh - 150px)", overflowY: "auto" }}>
       {/* PAGE TITLE */}
       <Box sx={{ mb: 2 }}>
         <Typography variant="h4" sx={{ fontWeight: "bold", fontFamily: "times new roman", fontSize: "36px" }}>
@@ -801,7 +822,10 @@ useEffect(() => {
         <DialogActions>
           <Button onClick={handleEditClose}>Cancel</Button>
           <Button
-            onClick={handleEditSave}
+            onClick={async () => {
+              await handleEditSave();
+              await AuditMyAction("Updated resident information in Incident Page");
+            }}
             variant="contained"
             disabled={savingEdit}
           >
@@ -825,7 +849,10 @@ useEffect(() => {
           <Button
             color="error"
             variant="contained"
-            onClick={handleDeleteConfirm}
+            onClick={async () => {
+              await handleDeleteConfirm();
+              await AuditMyAction("Deleted resident information in Incident Page");
+            }}
             disabled={deleting}
           >
             {deleting ? 'Deleting...' : 'Delete'}
@@ -833,7 +860,6 @@ useEffect(() => {
         </DialogActions>
       </Dialog>
     </Box>
-
   );
 };
 

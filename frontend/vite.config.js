@@ -5,30 +5,18 @@ import basicSsl from '@vitejs/plugin-basic-ssl'
 export default defineConfig({
   plugins: [
     react(),
-    basicSsl() // ✅ HTTPS for camera
+    basicSsl(),
   ],
   server: {
     host: true,
     port: 5173,
     https: true,
 
-    // ✅ PROXY FIX (HTTPS frontend → HTTP backend)
     proxy: {
-      "/api": {
-        target: "http://192.168.1.5:5000",
+      '/api': {
+        target: process.env.VITE_DEV_BACKEND_URL,
         changeOrigin: true,
-        secure: false,
       },
     },
   },
-  ssr: {
-    optimizeDeps: {
-      include: ['dayjs'],
-    },
-  },
-  build: {
-    commonjsOptions: {
-      esmExternals: true,
-    },
-  },
-})
+});

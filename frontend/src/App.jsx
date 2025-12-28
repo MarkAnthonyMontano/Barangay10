@@ -12,6 +12,7 @@ import {
   ListItemText,
   CssBaseline,
   Tooltip,
+  Divider,
   Drawer as MuiDrawer,
 } from "@mui/material";
 import { styled, useTheme } from "@mui/material/styles";
@@ -44,6 +45,9 @@ import Settings from "./components/Settings";
 import ResidentIDCard from "./pages/ResidentIDCard";
 import CalendarPage from "./pages/CalendarPage";
 import RequestPanel from "./pages/RequestPanel";
+import AuditPage from "./pages/AuditPage";
+import ScheduleIcon from '@mui/icons-material/Schedule';
+import AssignmentIcon from '@mui/icons-material/Assignment';
 
 //========= Appbar Items (If the user is not login) ============
 import AboutUs from "./components/AboutUs";
@@ -56,7 +60,7 @@ import API_BASE_URL from "./ApiConfig.js";
 
 export const SettingsContext = createContext(null);
 const API_ROOT = `${API_BASE_URL}`;
-const drawerWidth = 240;
+const drawerWidth = 270;
 
 const AppBar = styled(MuiAppBar)(({ theme }) => ({
   zIndex: theme.zIndex.drawer + 1,
@@ -107,7 +111,14 @@ export default function App() {
 
   const fetchSettings = async () => {
     try {
-      const response = await api.get("/public/settings");  // ✅ FIXED
+      const response = await api.get("/public/settings");
+
+      // ✅ THIS IS THE MISSING PIECE
+      localStorage.setItem(
+        "company_settings",
+        JSON.stringify(response.data)
+      );
+
       setSettings(response.data);
     } catch (error) {
       console.error("Error fetching settings:", error);
@@ -118,7 +129,7 @@ export default function App() {
     fetchSettings();
   }, []);
 
- const fetchUser = async () => {
+  const fetchUser = async () => {
     try {
       const res = await api.get("/auth/me");
       setUser(res.data);
@@ -155,7 +166,7 @@ export default function App() {
   };
 
   const canAccess = (key) => user?.page_access?.includes(key);
-  
+
   const renderPage = () => {
     if (!canAccess(page)) {
       return <Typography>You do not have access to this page.</Typography>;
@@ -181,6 +192,8 @@ export default function App() {
         return <RequestPanel />;
       case "adminsecuritysettings":
         return <AdminSecuritySettings />;
+      case "auditpage":
+        return <AuditPage />;
       case "settings":
         return (
           <Settings
@@ -329,7 +342,7 @@ export default function App() {
 
   return (
     <SettingsContext.Provider value={{ settings, fetchSettings }}>
-      <Box sx={{ display: "flex", height: "100vh" }}>
+      <Box sx={{ display: "flex", height: "110vh" }}>
         <CssBaseline />
 
         {/* Header */}
@@ -367,7 +380,6 @@ export default function App() {
           </Toolbar>
         </AppBar>
 
-        {/* Sidebar */}
         <MuiDrawer
           variant="permanent"
           sx={{
@@ -380,44 +392,25 @@ export default function App() {
               borderRight: "3px solid black",
               mt: 8,
               padding: "1rem",
-
               display: "flex",
               flexDirection: "column",
-              height: "calc(100vh - 64px)", // subtract AppBar height
+              height: "calc(100vh - 100px)",
+              overflowY: "auto",  // ← add this line
             },
           }}
         >
-
+          {/* Profile Section */}
           <Tooltip
             title={sidebarWidth <= 100 ? `${user?.full_name} — ${user?.role}` : ""}
             placement="right"
             arrow
             slotProps={{
-              tooltip: {
-                sx: {
-                  fontSize: sidebarWidth <= 100 ? "1rem" : "0.75rem",
-                },
-              },
+              tooltip: { sx: { fontSize: sidebarWidth <= 100 ? "1rem" : "0.75rem" } },
             }}
           >
-            <Box
-              sx={{
-                width: "100%",
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                mb: 2,
-                mt: 5,
-                transition: "all 0.25s ease",
-              }}
-            >
-              {/* Profile Image */}
+            <Box sx={{ width: "100%", display: "flex", flexDirection: "column", alignItems: "center", mb: 2, mt: 5, transition: "all 0.25s ease" }}>
               <img
-                src={
-                  user?.profile_image
-                    ? `${API_BASE_URL}${user.profile_image}`
-                    : "https://placehold.co/110x110"
-                }
+                src={user?.profile_image ? `${API_BASE_URL}${user.profile_image}` : "https://placehold.co/110x110"}
                 alt="profile"
                 style={{
                   borderRadius: "50%",
@@ -428,34 +421,20 @@ export default function App() {
                   transition: "all 0.25s ease",
                 }}
               />
-
-              {/* Name */}
-              <Typography
-                sx={{
-                  textAlign: "center",
-                  fontSize: "20px",
-                  mt: 1,
-                  opacity: sidebarWidth <= 100 ? 0 : 1,
-                  height: sidebarWidth <= 100 ? 0 : "auto",
-                  transition: "all 0.25s ease",
-                }}
-              >
+              <Typography sx={{ textAlign: "center", fontSize: "20px", mt: 1, opacity: sidebarWidth <= 100 ? 0 : 1, height: sidebarWidth <= 100 ? 0 : "auto", transition: "all 0.25s ease", whiteSpace: "nowrap" }}>
                 {user?.full_name}
               </Typography>
-
-              {/* Role */}
-              <Typography
-                sx={{
-                  textAlign: "center",
-                  opacity: sidebarWidth <= 100 ? 0 : 1,
-                  height: sidebarWidth <= 100 ? 0 : "auto",
-                  transition: "all 0.25s ease",
-                }}
-              >
+              <Typography sx={{ textAlign: "center", opacity: sidebarWidth <= 100 ? 0 : 1, height: sidebarWidth <= 100 ? 0 : "auto", transition: "all 0.25s ease", whiteSpace: "nowrap" }}>
                 {user?.role}
               </Typography>
             </Box>
           </Tooltip>
+
+          {sidebarWidth > 100 && (
+            <Typography sx={{ fontWeight: "bold", px: 1, mt: 2 }}>Resident's Information</Typography>
+          )}
+
+          <Divider sx={{ my: 1 }} />
 
           <List>
             {[
@@ -463,17 +442,8 @@ export default function App() {
               { text: "Residents", icon: <PeopleIcon />, page: "residents" },
               { text: "Households", icon: <HomeIcon />, page: "households" },
               { text: "Incidents", icon: <ReportIcon />, page: "incidents" },
-              { text: "Services", icon: <VolunteerActivismIcon />, page: "services" },
-              { text: "Certificates", icon: <ReceiptIcon />, page: "certificates" },
-              { text: "Officials", icon: <GroupsIcon />, page: "officials" },
-              { text: "Events", icon: <CalendarIcon />, page: "calendarpage" },
-              { text: "Request Panel", icon: <AccountCircleIcon />, page: "requestpanel" },
-              { text: "Barangay Profile", icon: <AccountCircleIcon />, page: "settings" },
-
-              { text: "Settings", icon: <SettingsIcon />, page: "adminsecuritysettings" },
             ].map((item) => {
               if (!user?.page_access?.includes(item.page)) return null;
-
               return (
                 <Tooltip
                   key={item.text}
@@ -481,19 +451,8 @@ export default function App() {
                   placement="right"
                   arrow
                   slotProps={{
-                    tooltip: {
-                      sx: {
-                        fontSize: sidebarWidth <= 100 ? "1rem" : "0.75rem", // ← BIGGER WHEN COLLAPSED
-                        padding: sidebarWidth <= 100 ? "10px 14px" : "6px 8px",
-                      },
-                    },
-                    arrow: {
-                      sx: {
-                        "&:before": {
-                          fontSize: sidebarWidth <= 100 ? "14px" : "10px",
-                        },
-                      },
-                    },
+                    tooltip: { sx: { fontSize: sidebarWidth <= 100 ? "1rem" : "0.75rem", padding: sidebarWidth <= 100 ? "10px 14px" : "6px 8px" } },
+                    arrow: { sx: { "&:before": { fontSize: sidebarWidth <= 100 ? "14px" : "10px" } } },
                   }}
                 >
                   <ListItem disablePadding>
@@ -502,17 +461,14 @@ export default function App() {
                       sx={{
                         justifyContent: sidebarWidth > 100 ? "initial" : "center",
                         minHeight: 48,
-                        height: sidebarWidth <= 100 ? 48 : "auto", // ← FIXES HEIGHT
-                        px: sidebarWidth > 100 ? 2.5 : 0,          // ← FIXES PADDING
+                        height: sidebarWidth <= 100 ? 48 : "auto",
+                        px: sidebarWidth > 100 ? 2.5 : 0,
                         borderRadius: "10px",
                         transition: "all 0.25s ease",
-
-                        backgroundColor: item.page === page ? `${settings?.sidebar_button_color}` : "transparent",
+                        backgroundColor: item.page === page ? settings?.sidebar_button_color : "transparent",
                         color: item.page === page ? "white" : "inherit",
-
                         "&:hover": {
-                          backgroundColor:
-                            item.page === page ? `${settings?.sidebar_button_color}` : "rgba(0, 0, 0, 0.08)",
+                          backgroundColor: item.page === page ? settings?.sidebar_button_color : "rgba(0, 0, 0, 0.08)",
                           transform: "scale(1.03)",
                         },
                       }}
@@ -531,13 +487,13 @@ export default function App() {
                       >
                         {item.icon}
                       </ListItemIcon>
-
                       <ListItemText
                         primary={item.text}
                         sx={{
                           opacity: sidebarWidth > 100 ? 1 : 0,
                           transition: "opacity 0.25s ease",
                           color: item.page === page ? "white" : "inherit",
+                          whiteSpace: "nowrap",
                         }}
                       />
                     </ListItemButton>
@@ -546,19 +502,162 @@ export default function App() {
               );
             })}
           </List>
+
+
+
+          {sidebarWidth > 100 && (
+            <Typography sx={{ fontWeight: "bold", px: 1, }}>Services</Typography>
+          )}
+
+          <Divider sx={{ my: 1 }} />
+
+          {/* Services / Admin Section */}
           <List>
-            <Tooltip
-              title={sidebarWidth <= 100 ? "Logout" : ""}
-              placement="right"
-              arrow
-              slotProps={{
-                tooltip: {
-                  sx: {
-                    fontSize: sidebarWidth <= 100 ? "1rem" : "0.75rem",
-                  },
-                },
-              }}
-            >
+            {[
+              { text: "Services", icon: <VolunteerActivismIcon />, page: "services" },
+              { text: "Certificates", icon: <ReceiptIcon />, page: "certificates" },
+              { text: "Officials", icon: <GroupsIcon />, page: "officials" },
+              { text: "Events", icon: <CalendarIcon />, page: "calendarpage" },
+              { text: "Request Panel", icon: <AssignmentIcon />, page: "requestpanel" },
+            ].map((item) => {
+              if (!user?.page_access?.includes(item.page)) return null;
+              return (
+                <Tooltip
+                  key={item.text}
+                  title={sidebarWidth <= 100 ? item.text : ""}
+                  placement="right"
+                  arrow
+                  slotProps={{
+                    tooltip: { sx: { fontSize: sidebarWidth <= 100 ? "1rem" : "0.75rem", padding: sidebarWidth <= 100 ? "10px 14px" : "6px 8px" } },
+                    arrow: { sx: { "&:before": { fontSize: sidebarWidth <= 100 ? "14px" : "10px" } } },
+                  }}
+                >
+                  <ListItem disablePadding>
+                    <ListItemButton
+                      onClick={() => setPage(item.page)}
+                      sx={{
+                        justifyContent: sidebarWidth > 100 ? "initial" : "center",
+                        minHeight: 48,
+                        height: sidebarWidth <= 100 ? 48 : "auto",
+                        px: sidebarWidth > 100 ? 2.5 : 0,
+                        borderRadius: "10px",
+                        transition: "all 0.25s ease",
+                        backgroundColor: item.page === page ? settings?.sidebar_button_color : "transparent",
+                        color: item.page === page ? "white" : "inherit",
+                        "&:hover": {
+                          backgroundColor: settings?.sidebar_button_color || "rgba(0, 0, 0, 0.08)", // ← always apply sidebarButtonColor
+                          transform: "scale(1.03)",
+                          color: "#fff"
+                        },
+                      }}
+                    >
+                      <ListItemIcon
+                        sx={{
+                          minWidth: 0,
+                          mr: sidebarWidth > 100 ? 3 : 0,
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          width: sidebarWidth <= 100 ? "100%" : "auto",
+                          transition: "all 0.25s ease",
+                          color: item.page === page ? "white" : "inherit",
+                        }}
+                      >
+                        {item.icon}
+                      </ListItemIcon>
+                      <ListItemText
+                        primary={item.text}
+                        sx={{
+                          opacity: sidebarWidth > 100 ? 1 : 0,
+                          transition: "opacity 0.25s ease",
+                          color: item.page === page ? "white" : "inherit",
+                          whiteSpace: "nowrap",
+                        }}
+                      />
+                    </ListItemButton>
+                  </ListItem>
+                </Tooltip>
+              );
+            })}
+          </List>
+
+
+          {sidebarWidth > 100 && (
+            <Typography sx={{ fontWeight: "bold", px: 1, }}>Settings / Audit Logs</Typography>
+          )}
+          <Divider sx={{ my: 1 }} />
+          {/* Audit / Profile / Admin Section */}
+          <List>
+            {[
+              { text: "History Logs", icon: <ScheduleIcon />, page: "auditpage" },
+              { text: "Barangay Profile", icon: <AccountCircleIcon />, page: "settings" },
+              { text: "Settings", icon: <SettingsIcon />, page: "adminsecuritysettings" },
+            ].map((item) => {
+              if (!user?.page_access?.includes(item.page)) return null;
+              return (
+                <Tooltip
+                  key={item.text}
+                  title={sidebarWidth <= 100 ? item.text : ""}
+                  placement="right"
+                  arrow
+                  slotProps={{
+                    tooltip: { sx: { fontSize: sidebarWidth <= 100 ? "1rem" : "0.75rem", padding: sidebarWidth <= 100 ? "10px 14px" : "6px 8px" } },
+                    arrow: { sx: { "&:before": { fontSize: sidebarWidth <= 100 ? "14px" : "10px" } } },
+                  }}
+                >
+                  <ListItem disablePadding>
+                    <ListItemButton
+                      onClick={() => setPage(item.page)}
+                      sx={{
+                        justifyContent: sidebarWidth > 100 ? "initial" : "center",
+                        minHeight: 48,
+                        height: sidebarWidth <= 100 ? 48 : "auto",
+                        px: sidebarWidth > 100 ? 2.5 : 0,
+                        borderRadius: "10px",
+                        transition: "all 0.25s ease",
+                        backgroundColor: item.page === page ? settings?.sidebar_button_color : "transparent",
+                        color: item.page === page ? "white" : "inherit",
+                        "&:hover": {
+                          backgroundColor: item.page === page ? settings?.sidebar_button_color : "rgba(0, 0, 0, 0.08)",
+                          transform: "scale(1.03)",
+                        },
+                      }}
+                    >
+                      <ListItemIcon
+                        sx={{
+                          minWidth: 0,
+                          mr: sidebarWidth > 100 ? 3 : 0,
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          width: sidebarWidth <= 100 ? "100%" : "auto",
+                          transition: "all 0.25s ease",
+                          color: item.page === page ? "white" : "inherit",
+                        }}
+                      >
+                        {item.icon}
+                      </ListItemIcon>
+                      <ListItemText
+                        primary={item.text}
+                        sx={{
+                          opacity: sidebarWidth > 100 ? 1 : 0,
+                          transition: "opacity 0.25s ease",
+                          color: item.page === page ? "white" : "inherit",
+                          whiteSpace: "nowrap",
+                        }}
+                      />
+                    </ListItemButton>
+                  </ListItem>
+                </Tooltip>
+              );
+            })}
+          </List>
+
+          <Divider sx={{ my: 1 }} />
+
+          {/* Logout */}
+          <List>
+            <Tooltip title={sidebarWidth <= 100 ? "Logout" : ""} placement="right" arrow slotProps={{ tooltip: { sx: { fontSize: sidebarWidth <= 100 ? "1rem" : "0.75rem" } } }}>
               <ListItem disablePadding>
                 <ListItemButton
                   onClick={handleLogout}
@@ -568,31 +667,13 @@ export default function App() {
                     minHeight: 48,
                     borderRadius: "10px",
                     transition: "all 0.25s ease",
-                    "&:hover": {
-                      backgroundColor: "rgba(255, 0, 0, 0.1)",
-                      transform: "scale(1.03)",
-                    },
+                    "&:hover": { backgroundColor: "rgba(255, 0, 0, 0.1)", transform: "scale(1.03)" },
                   }}
                 >
-                  <ListItemIcon
-                    sx={{
-                      minWidth: 0,
-                      mr: sidebarWidth > 100 ? 3 : 0,
-                      justifyContent: "center",
-                      transition: "all 0.25s ease",
-                    }}
-                  >
+                  <ListItemIcon sx={{ minWidth: 0, mr: sidebarWidth > 100 ? 3 : 0, justifyContent: "center", transition: "all 0.25s ease" }}>
                     <LogoutIcon color="error" />
                   </ListItemIcon>
-
-                  <ListItemText
-                    primary="Logout"
-                    sx={{
-                      opacity: sidebarWidth > 100 ? 1 : 0,
-                      transition: "opacity 0.25s ease",
-                      color: "error.main",
-                    }}
-                  />
+                  <ListItemText primary="Logout" sx={{ opacity: sidebarWidth > 100 ? 1 : 0, transition: "opacity 0.25s ease", color: "error.main", whiteSpace: "nowrap" }} />
                 </ListItemButton>
               </ListItem>
             </Tooltip>

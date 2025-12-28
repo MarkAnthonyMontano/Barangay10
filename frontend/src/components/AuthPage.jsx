@@ -135,6 +135,13 @@ export default function AuthPage({ onLogin, goForgotPassword }) {
     fetchSettings();
   }, []);
 
+  const handleLoginKeyDown = (e) => {
+    if (e.key === "Enter") {
+      handleLoginSubmit(e);
+    }
+  };
+
+
   return (
     <Box sx={{ height: "100vh", width: "100%", display: "flex", alignItems: "center", justifyContent: "center", p: 2 }}>
       <Box>
@@ -202,6 +209,7 @@ export default function AuthPage({ onLogin, goForgotPassword }) {
                   placeholder="Enter your Username or Email Address"
                   value={loginForm.username}
                   onChange={handleLoginChange}
+                  onKeyDown={handleLoginKeyDown}
                   style={{ width: "430px", paddingRight: "15px", paddingLeft: "2.5rem", paddingTop: "13px", paddingBottom: "12px", border: "2px solid black", borderRadius: "8px", outline: "none", fontSize: "16px", cursor: "pointer" }}
                   autoFocus
                 />
@@ -220,6 +228,7 @@ export default function AuthPage({ onLogin, goForgotPassword }) {
                   placeholder="Enter your Password"
                   value={loginForm.password}
                   onChange={handleLoginChange}
+                  onKeyDown={handleLoginKeyDown}
                   style={{ width: "430px", paddingRight: "15px", paddingLeft: "2.5rem", paddingTop: "13px", paddingBottom: "12px", border: "2px solid black", borderRadius: "8px", outline: "none", cursor: "pointer", fontSize: "16px" }}
                   autoFocus
                 />
@@ -337,8 +346,11 @@ export default function AuthPage({ onLogin, goForgotPassword }) {
                     if (e.key === "Backspace" && !otp[index] && index > 0) {
                       const prev = document.getElementById(`otp-${index - 1}`);
                       prev?.focus();
+                    } else if (e.key === "Enter" && otp.length === 6) {
+                      handleOtpSubmit(); // ✅ Trigger OTP submit on Enter
                     }
                   }}
+
                   id={`otp-${index}`}
                   style={{
                     width: "45px",

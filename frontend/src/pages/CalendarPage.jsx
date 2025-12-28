@@ -69,6 +69,46 @@ export default function CalendarPage() {
         loadEvents();
     }, []);
 
+    const [myRole, setMyRole] = useState("");
+    const [myData, setMyData] = useState(null);
+    const [myAction, setMyAction] = useState("");
+
+    useEffect(() => {
+        const fetchMyRole = async () => {
+        try {
+            const res = await api.get("/auth/me");
+            setMyRole(res.data.role);
+            setMyData(res.data);
+
+        } catch (err) {
+            console.error(err);
+            showSnackbar("Failed to get my role", "error");
+        }
+        };
+
+        fetchMyRole();
+    }, []);
+
+    const AuditMyAction = async (actionMessage) => {
+        if (!myData) return;
+
+        try {
+        const actor_name = `${myData.full_name} (${myData.username})`;
+        const actor_message = `User ${actor_name} ${actionMessage}`;
+
+        await api.post("/audit_my_action", {
+            official_id: myData.official_id,
+            username: actor_name,
+            message: actor_message,
+            role: myRole,
+        });
+
+        } catch (err) {
+        console.error(err);
+        showSnackbar("Failed to audit this action", "error");
+        }
+    };
+
     const loadEvents = async () => {
         try {
             const res = await api.get("/events");
@@ -202,6 +242,7 @@ export default function CalendarPage() {
                 );
 
                 newId = res.data.id;
+                await AuditMyAction(`Added a new event ${eventTitle} in Event Page`);
             }
 
             // UPDATE EVENT
@@ -220,6 +261,7 @@ export default function CalendarPage() {
                         headers: { Authorization: `Bearer ${token}` },
                     }
                 );
+                await AuditMyAction(`Updated an event ${eventTitle} in Event Page`);
             }
 
             // UPLOAD IMAGES
@@ -297,7 +339,7 @@ export default function CalendarPage() {
             await api.delete(`/events/${id}`, {
                 headers: { Authorization: `Bearer ${token}` },
             });
-
+            await AuditMyAction(`Deleted an event ${id} in Event Page`);
             loadEvents();
         } catch (err) {
             console.error("Delete error:", err);
@@ -318,7 +360,7 @@ export default function CalendarPage() {
     // ---------------------------------------------------
     return (
 
-        <Box sx={{ height: "calc(100vh - 150px)", overflowY: "auto" }}>
+         <Box sx={{ p: 1, pr: 4, height: "calc(100vh - 150px)", overflowY: "auto" }}>
             {/* PAGE TITLE */}
             <Box sx={{ mb: 2 }}>
                 <Typography variant="h4" sx={{ fontWeight: "bold", fontFamily: "times new roman", fontSize: "36px" }}>
